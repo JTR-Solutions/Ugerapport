@@ -200,7 +200,7 @@ td{padding:5px 4px;border-top:1px solid var(--line)}
 <style>
 .tot{margin-top:20px}
 .tot h2{font-size:28px;margin-bottom:4px}
-.tcard{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;border-radius:12px;padding:18px 22px;margin:12px 0 14px;color:#17202b}
+.tcard{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;border-radius:12px;padding:18px 22px;margin:12px 0 14px;color:var(--ink);border-left:12px solid}
 .tcard .nm{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:clamp(36px,6vw,48px);line-height:1}
 .tcard .sub{font-weight:600}
 .tot table td,.tot table th{padding:9px 8px}
@@ -210,14 +210,16 @@ td{padding:5px 4px;border-top:1px solid var(--line)}
 .sortb .ar{font-size:11px;opacity:.35}
 th[aria-sort=ascending] .sortb,th[aria-sort=descending] .sortb{color:var(--ink)}
 th[aria-sort=ascending] .ar,th[aria-sort=descending] .ar{opacity:1}
-.tot td.on{background:light-dark(#f1f3f6,#222a33)}
+.tot td.on{font-weight:700;box-shadow:inset 0 0 0 2px light-dark(rgba(23,32,43,.35),rgba(233,237,242,.4))}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0 0;font-size:13px;color:var(--mute)}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:18px;height:12px;border-radius:3px;display:block}
 .sortpick{display:none}
 @media(max-width:600px){.sortpick{display:flex;gap:8px;align-items:center;margin-bottom:10px;font-size:14px;color:var(--mute);white-space:nowrap}.sortpick select{flex:1;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 8px}}
 .sname{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;white-space:nowrap}
 </style>
 <section class="card tot" aria-labelledby="h-tot">
-  <div class="head" style="margin-bottom:4px"><h2 id="h-tot">Bedste skift totalt <span id="tot-yr"></span></h2><span class="muted" id="tot-n" style="font-size:14px"></span></div>
+  <div class="head" style="margin-bottom:4px"><h2 id="h-tot">Skiftene totalt <span id="tot-yr"></span></h2><span class="muted" id="tot-n" style="font-size:14px"></span></div>
   <p class="muted" style="margin:0;font-size:14px">Team 1 og Team 2 lagt sammen for hvert skift. Klik på en overskrift for at sortere efter den – klik igen for at vende rækkefølgen.</p>
+  <p class="legend"><span><i style="background:light-dark(hsl(120 65% 80%),hsl(120 45% 26%))"></i>Bedst</span><span><i style="background:light-dark(hsl(60 65% 80%),hsl(60 45% 26%))"></i>Midt</span><span><i style="background:light-dark(hsl(0 65% 80%),hsl(0 45% 26%))"></i>Dårligst</span></p>
   <div id="tcard"></div>
   <label class="sortpick">Sortér efter <select id="tot-sel"></select></label>
   <div class="scroll"><table>
@@ -400,10 +402,13 @@ function renderTotal(y, n, agg){
   const best = active.filter((x,i)=>pl[i]===1);
   const shown = {tjek:x=>x.v.tjek.toLocaleString('da-DK'), fejl:x=>x.v.fejl.toLocaleString('da-DK'), maaske:x=>x.v.maaske.toLocaleString('da-DK'), sc:x=>rnum(x.v.tjek,x.v.fejl), scm:x=>rnum(x.v.tjek,x.v.fejl+x.v.maaske), ving:x=>wfmt(x.v.tjek/WING)+' vinger', wu:x=>x.v.wu+' ugesejre', wm:x=>x.v.wm+' sejre m. måske'};
   const head = col.top ? (tSort.dir===col.best ? col.top : col.low) : 'Skift i rækkefølge';
-  $('#tcard').innerHTML = best.length && col.top ? `<div class="tcard" style="background:linear-gradient(90deg,${best[0].ts[0].c},${best[0].ts[1].c})"><div><div style="font-size:14px;font-weight:600;opacity:.8">${head} · ${y}</div><div class="nm">${best.map(x=>'Skift '+x.s).join(' & ')}</div></div><div class="sub">${shown[col.k](best[0])}${col.k==='sc'||col.k==='scm' ? (isFinite(col.val(best[0]))?' tjek pr. fejl':'') : col.k==='tjek'?' tjek':col.k==='fejl'?' fejl':col.k==='maaske'?' måske fejl':''}</div></div>` : '';
+  const good = tSort.dir===col.best;
+  $('#tcard').innerHTML = best.length && col.top ? `<div class="tcard" style="background:${good?'light-dark(hsl(120 55% 86%),hsl(120 35% 20%))':'light-dark(hsl(0 65% 89%),hsl(0 40% 22%))'};border-left-color:${good?'hsl(120 50% 38%)':'hsl(0 65% 48%)'}"><div><div style="font-size:14px;font-weight:600;opacity:.8">${head} · ${y}</div><div class="nm">${best.map(x=>dots(x.ts)+'Skift '+x.s).join(' & ')}</div></div><div class="sub">${shown[col.k](best[0])}${col.k==='sc'||col.k==='scm' ? (isFinite(col.val(best[0]))?' tjek pr. fejl':'') : col.k==='tjek'?' tjek':col.k==='fejl'?' fejl':col.k==='maaske'?' måske fejl':''}</div></div>` : '';
   const on = k => tSort.k===k ? ' on' : '';
+  const hc = (k,x) => { const c = TCOLS.find(c=>c.k===k); if (!x.v.tjek) return ''; const vs = active.map(c.val), mn = Math.min(...vs), mx = Math.max(...vs); if (mn===mx) return '';
+    const t = (c.val(x)-mn)/(mx-mn), g = c.best==='desc' ? t : 1-t, h = Math.round(g*120); return ` style="background:light-dark(hsl(${h} 65% 84%),hsl(${h} 45% 24%))"`; };
   const st = n => n ? `<b>${n}</b>` : '<span class="muted">0</span>';
-  $('#tot').innerHTML = active.concat(idle).map((x,i)=>`<tr><td class="num muted">${x.v.tjek?pl[i]:'–'}</td><td class="${on('skift').trim()}">${dots(x.ts)}<span class="sname">Skift ${x.s}</span></td><td class="num${on('tjek')}">${x.v.tjek.toLocaleString('da-DK')}</td><td class="num${on('fejl')}">${x.v.fejl.toLocaleString('da-DK')}</td><td class="num${on('maaske')}">${x.v.maaske.toLocaleString('da-DK')}</td><td class="num${on('sc')}"><b>${x.v.tjek?rnum(x.v.tjek,x.v.fejl):'–'}</b></td><td class="num${on('scm')}">${x.v.tjek?rnum(x.v.tjek,x.v.fejl+x.v.maaske):'–'}</td><td class="num${on('ving')}">${wfmt(x.v.tjek/WING)}</td><td class="num wins${on('wu')}">${st(x.v.wu)}</td><td class="num wins${on('wm')}">${st(x.v.wm)}</td></tr>`).join('');
+  $('#tot').innerHTML = active.concat(idle).map((x,i)=>`<tr><td class="num muted">${x.v.tjek?pl[i]:'–'}</td><td class="${on('skift').trim()}">${dots(x.ts)}<span class="sname">Skift ${x.s}</span></td><td class="num${on('tjek')}"${hc('tjek',x)}>${x.v.tjek.toLocaleString('da-DK')}</td><td class="num${on('fejl')}"${hc('fejl',x)}>${x.v.fejl.toLocaleString('da-DK')}</td><td class="num${on('maaske')}"${hc('maaske',x)}>${x.v.maaske.toLocaleString('da-DK')}</td><td class="num${on('sc')}"${hc('sc',x)}><b>${x.v.tjek?rnum(x.v.tjek,x.v.fejl):'–'}</b></td><td class="num${on('scm')}"${hc('scm',x)}>${x.v.tjek?rnum(x.v.tjek,x.v.fejl+x.v.maaske):'–'}</td><td class="num${on('ving')}"${hc('ving',x)}>${wfmt(x.v.tjek/WING)}</td><td class="num wins${on('wu')}"${hc('wu',x)}>${st(x.v.wu)}</td><td class="num wins${on('wm')}"${hc('wm',x)}>${st(x.v.wm)}</td></tr>`).join('');
 }
 function renderPodWing(y, n, agg){
   $('#pod-yr').textContent = y; $('#wing-yr').textContent = y;

@@ -107,7 +107,7 @@ td{padding:5px 4px;border-top:1px solid var(--line)}
 </style>
   <section class="card win" aria-labelledby="h-win">
     <div class="head" style="margin-bottom:4px"><h2 id="h-win">Ugens vinder</h2><span class="wnav"><button type="button" data-step="-1" aria-label="Forrige uge">‹</button><span class="wnl"></span><button type="button" data-step="1" aria-label="Næste uge">›</button></span></div>
-    <p class="muted" style="margin:0;font-size:14px">Flest tjek pr. fejl vinder. Et hold uden fejl slår alle. Har hold samme tal, deler de pladsen.</p>
+    <p class="muted" style="margin:0;font-size:14px">Flest tjek pr. fejl vinder. 0 fejl tæller som 1 fejl, så 20 tjek uden fejl giver 20,00. Har hold samme tal, deler de pladsen.</p>
     <div id="winner"></div>
   </section>
 </div>
@@ -290,16 +290,17 @@ function fillForm(){
   update();
 }
 
+const eff = d => Math.max(1, d);
 const den = (v,m) => m==='m' ? v.fejl+v.maaske : v.fejl;
 function ranking(teams, m){
   return TEAMS.filter(t => teams[t.id] && teams[t.id].tjek > 0).map(t => {
-    const v = teams[t.id], d = den(v,m); return {t, v, d, sc: d ? v.tjek/d : Infinity};
+    const v = teams[t.id], d = den(v,m); return {t, v, d, sc: v.tjek/eff(d)};
   }).sort((a,b) => (a.sc===b.sc ? 0 : b.sc-a.sc) || b.v.tjek-a.v.tjek);
 }
-const same = (a,b) => a.v.tjek*b.d === b.v.tjek*a.d;
+const same = (a,b) => a.v.tjek*eff(b.d) === b.v.tjek*eff(a.d);
 function places(r){ const p=[]; r.forEach((x,i)=>{ p.push(!i ? 1 : same(r[i-1],x) ? p[i-1] : p[i-1]+1); }); return p; }
 const WING = 16;
-const rnum = (t,f) => f ? (t/f).toLocaleString('da-DK',{minimumFractionDigits:2,maximumFractionDigits:2}) : 'ingen fejl';
+const rnum = (t,f) => (t/eff(f)).toLocaleString('da-DK',{minimumFractionDigits:2,maximumFractionDigits:2});
 const ratioHTML = v => `<b>${rnum(v.tjek,v.fejl)}</b><small>${v.maaske ? rnum(v.tjek,v.fejl+v.maaske)+' m. måske' : 'ingen måske'}</small>`;
 const wfmt = v => v.toLocaleString('da-DK',{minimumFractionDigits:v%1?1:0,maximumFractionDigits:1});
 const trophy = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE680"/><stop offset=".45" stop-color="#F5C518"/><stop offset="1" stop-color="#C8930A"/></linearGradient></defs><path fill="url(#gold)" stroke="#8A6406" stroke-width="1.5" stroke-linejoin="round" d="M18 6h28v8h10v6c0 9-6 15-14 16-2 5-5 8-8 9v7h10v6H20v-6h10v-7c-3-1-6-4-8-9-8-1-14-7-14-16v-6h10zm-6 14c0 5 3 9 7 10-1-3-1-6-1-10zm40 0h-6c0 4 0 7-1 10 4-1 7-5 7-10z"/><path d="M24 11c0 9 1 16 4 21" stroke="#FFF6C8" stroke-width="2.5" stroke-linecap="round" fill="none" opacity=".8"/></svg>`;
@@ -310,7 +311,7 @@ function winCard(r, m, sm){
   return `<div class="wcard${sm?' sm':''}" style="background:${w.t.c};color:${fg(w.t.c)}">${trophy}
     <div class="lbl">${saved?'Vinder':'Foreløbig vinder'} · ${MODES[m].toLowerCase()}</div>
     <div class="name">${tie.map(x=>name(x.t)).join(' & ')}</div>
-    <div class="pct">${rnum(w.v.tjek,w.d)}${w.d?' tjek pr. fejl':''} · ${w.v.tjek} tjek / ${w.d} ${m==='m'?'fejl inkl. måske fejl':'fejl'}</div></div>${podList(r)}`;
+    <div class="pct">${rnum(w.v.tjek,w.d)} tjek pr. fejl · ${w.v.tjek} tjek / ${w.d} ${m==='m'?'fejl inkl. måske fejl':'fejl'}${w.d?'':' (tæller som 1)'}</div></div>${podList(r)}`;
 }
 function podList(r){
   const pl = places(r), rows = [];
@@ -321,7 +322,7 @@ function podList(r){
 function listHTML(r, m){
   if (!r.length) return `<li class="empty" style="display:block">Ingen tal endnu.</li>`;
   const pl = places(r), fin = r.filter(x=>isFinite(x.sc)), max = fin.length ? Math.max(...fin.map(x=>x.sc)) : 1;
-  return r.map((x,i)=>`<li><span class="muted num">${pl[i]}</span>${chip(x.t)}<span class="bar"><i style="width:${isFinite(x.sc)?x.sc/max*100:100}%;background:${x.t.c}"></i></span><span class="val"><b>${rnum(x.v.tjek,x.d)}</b><small>${x.v.tjek} / ${x.d}</small></span></li>`).join('');
+  return r.map((x,i)=>`<li><span class="muted num">${pl[i]}</span>${chip(x.t)}<span class="bar"><i style="width:${isFinite(x.sc)?x.sc/max*100:100}%;background:${x.t.c}"></i></span><span class="val"><b>${rnum(x.v.tjek,x.d)}</b><small>${x.v.tjek} / ${x.d}${x.d?'':' (som 1)'}</small></span></li>`).join('');
 }
 function renderWinner(){
   const {teams, bad} = readForm();
@@ -351,7 +352,7 @@ function renderYTD(){
   }
   renderPodWing(y, weeks.length, agg); renderTotal(y, weeks.length, agg);
   if (!weeks.length){ $('#ytd').innerHTML = `<tr><td colspan="10" class="empty">Ingen uger indtastet for ${y} endnu.</td></tr>`; $('#shifts').innerHTML=''; renderPodWing(y, 0, agg); renderTotal(y, 0, agg); return; }
-  const sc = (t,d) => t ? (d ? t/d : Infinity) : -1;
+  const sc = (t,d) => t ? t/eff(d) : -1;
   const stars = n => n ? `<b>${n}</b>` : '<span class="muted">0</span>';
   const rows = TEAMS.map(t=>({t,a:agg[t.id],s:sc(agg[t.id].tjek,agg[t.id].fejl)})).sort((x,z)=>(x.s===z.s?0:z.s-x.s) || z.a.wu-x.a.wu);
   $('#ytd').innerHTML = rows.map(({t,a})=>`<tr><td>${chip(t)}</td><td class="num">${a.uger}</td><td class="num">${a.tjek.toLocaleString('da-DK')}</td><td class="num">${a.ok.toLocaleString('da-DK')}</td><td class="num">${a.fejl.toLocaleString('da-DK')}</td><td class="num">${a.maaske.toLocaleString('da-DK')}</td><td class="num"><b>${a.tjek?rnum(a.tjek,a.fejl):'–'}</b></td><td class="num">${a.tjek?rnum(a.tjek,a.fejl+a.maaske):'–'}</td><td class="num wins" title="${a.wu} sejre">${stars(a.wu)}</td><td class="num wins" title="${a.wm} sejre">${stars(a.wm)}</td></tr>`).join('');
@@ -388,7 +389,7 @@ function renderTotal(y, n, agg){
   const rows = ['U1','U2','P1','P2'].map(s => {
     const ts = TEAMS.filter(t=>t.shift===s), sum = k => ts.reduce((a,t)=>a+agg[t.id][k],0);
     const v = {tjek:sum('tjek'), fejl:sum('fejl'), maaske:sum('maaske'), wu:sum('wu'), wm:sum('wm')};
-    const r = d => !v.tjek ? -1 : d ? v.tjek/d : Infinity;
+    const r = d => !v.tjek ? -1 : v.tjek/eff(d);
     return {s, ts, v, sc: r(v.fejl), scm: r(v.fejl+v.maaske)};
   });
   const cmp = (a,b) => { const x = col.val(a), z = col.val(b); return x===z ? 0 : (x < z ? -1 : 1) * sgn; };

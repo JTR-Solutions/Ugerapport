@@ -107,7 +107,7 @@ td{padding:5px 4px;border-top:1px solid var(--line)}
 </style>
   <section class="card win" aria-labelledby="h-win">
     <div class="head" style="margin-bottom:4px"><h2 id="h-win">Ugens vinder</h2><span class="wnav"><button type="button" data-step="-1" aria-label="Forrige uge">‹</button><span class="wnl"></span><button type="button" data-step="1" aria-label="Næste uge">›</button></span></div>
-    <p class="muted" style="margin:0;font-size:14px">Flest tjek pr. fejl vinder. 0 fejl tæller som 1 fejl, så 20 tjek uden fejl giver 20,00. Har hold samme tal, deler de pladsen.</p>
+    <p class="muted" style="margin:0;font-size:14px">Flest tjek pr. fejl vinder. 0 fejl tæller som 1 fejl, så 20 tjek uden fejl giver 20,00. Har hold samme tal, vinder det med færrest fejl – er det også lige, deler de pladsen.</p>
     <div id="winner"></div>
   </section>
 </div>
@@ -182,7 +182,7 @@ td{padding:5px 4px;border-top:1px solid var(--line)}
 <div class="duo">
   <section class="card" aria-labelledby="h-pod">
     <div class="head" style="margin-bottom:4px"><h2 id="h-pod">Topplaceringer <span id="pod-yr"></span></h2><span class="tabs"><button type="button" data-pm="u" aria-pressed="true">Uden måske</button><button type="button" data-pm="m" aria-pressed="false">Med måske</button></span></div>
-    <p class="muted" style="margin:0 0 10px;font-size:14px">Antal uger hvert hold er endt som nr. 1, 2 og 3. Har hold samme tal, deler de pladsen.</p>
+    <p class="muted" style="margin:0 0 10px;font-size:14px">Antal uger hvert hold er endt som nr. 1, 2 og 3. Ved samme tal vinder færrest fejl; er det også lige, deler holdene pladsen.</p>
     <div class="scroll"><table class="pod">
       <thead><tr><th>Hold</th><th><span class="med m1">1</span></th><th><span class="med m2">2</span></th><th><span class="med m3">3</span></th><th>I top 3</th></tr></thead>
       <tbody id="pod"></tbody>
@@ -295,9 +295,9 @@ const den = (v,m) => m==='m' ? v.fejl+v.maaske : v.fejl;
 function ranking(teams, m){
   return TEAMS.filter(t => teams[t.id] && teams[t.id].tjek > 0).map(t => {
     const v = teams[t.id], d = den(v,m); return {t, v, d, sc: v.tjek/eff(d)};
-  }).sort((a,b) => (a.sc===b.sc ? 0 : b.sc-a.sc) || b.v.tjek-a.v.tjek);
+  }).sort((a,b) => (a.v.tjek*eff(b.d) === b.v.tjek*eff(a.d) ? 0 : b.sc-a.sc) || a.d-b.d || b.v.tjek-a.v.tjek);
 }
-const same = (a,b) => a.v.tjek*eff(b.d) === b.v.tjek*eff(a.d);
+const same = (a,b) => a.v.tjek*eff(b.d) === b.v.tjek*eff(a.d) && a.d === b.d;
 function places(r){ const p=[]; r.forEach((x,i)=>{ p.push(!i ? 1 : same(r[i-1],x) ? p[i-1] : p[i-1]+1); }); return p; }
 const WING = 16;
 const rnum = (t,f) => (t/eff(f)).toLocaleString('da-DK',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -354,7 +354,7 @@ function renderYTD(){
   if (!weeks.length){ $('#ytd').innerHTML = `<tr><td colspan="10" class="empty">Ingen uger indtastet for ${y} endnu.</td></tr>`; $('#shifts').innerHTML=''; renderPodWing(y, 0, agg); renderTotal(y, 0, agg); return; }
   const sc = (t,d) => t ? t/eff(d) : -1;
   const stars = n => n ? `<b>${n}</b>` : '<span class="muted">0</span>';
-  const rows = TEAMS.map(t=>({t,a:agg[t.id],s:sc(agg[t.id].tjek,agg[t.id].fejl)})).sort((x,z)=>(x.s===z.s?0:z.s-x.s) || z.a.wu-x.a.wu);
+  const rows = TEAMS.map(t=>({t,a:agg[t.id],s:sc(agg[t.id].tjek,agg[t.id].fejl)})).sort((x,z)=>(x.s===z.s?0:z.s-x.s) || x.a.fejl-z.a.fejl || z.a.wu-x.a.wu);
   $('#ytd').innerHTML = rows.map(({t,a})=>`<tr><td>${chip(t)}</td><td class="num">${a.uger}</td><td class="num">${a.tjek.toLocaleString('da-DK')}</td><td class="num">${a.ok.toLocaleString('da-DK')}</td><td class="num">${a.fejl.toLocaleString('da-DK')}</td><td class="num">${a.maaske.toLocaleString('da-DK')}</td><td class="num"><b>${a.tjek?rnum(a.tjek,a.fejl):'–'}</b></td><td class="num">${a.tjek?rnum(a.tjek,a.fejl+a.maaske):'–'}</td><td class="num wins" title="${a.wu} sejre">${stars(a.wu)}</td><td class="num wins" title="${a.wm} sejre">${stars(a.wm)}</td></tr>`).join('');
   $('#shifts').innerHTML = ['U1','U2','P1','P2'].map(s=>{
     const ts = TEAMS.filter(t=>t.shift===s), sum = k => ts.reduce((n,t)=>n+agg[t.id][k],0), tj = sum('tjek'), fe = sum('fejl'), ms = sum('maaske'), wins = sum('wu');
@@ -392,7 +392,8 @@ function renderTotal(y, n, agg){
     const r = d => !v.tjek ? -1 : v.tjek/eff(d);
     return {s, ts, v, sc: r(v.fejl), scm: r(v.fejl+v.maaske)};
   });
-  const cmp = (a,b) => { const x = col.val(a), z = col.val(b); return x===z ? 0 : (x < z ? -1 : 1) * sgn; };
+  const tie = {sc:x=>x.v.fejl, scm:x=>x.v.fejl+x.v.maaske}[col.k];
+  const cmp = (a,b) => { const x = col.val(a), z = col.val(b); if (x!==z) return (x < z ? -1 : 1) * sgn; return tie ? (tie(a)-tie(b)) * (tSort.dir===col.best ? 1 : -1) : 0; };
   const active = rows.filter(x=>x.v.tjek).sort((a,b) => cmp(a,b) || b.v.tjek-a.v.tjek), idle = rows.filter(x=>!x.v.tjek);
   const pl = []; active.forEach((x,i)=>pl.push(!i ? 1 : (cmp(x,active[i-1])===0 ? pl[i-1] : pl[i-1]+1)));
   const dots = ts => `<span class="sdot">${ts.map(t=>`<i style="background:${t.c}"></i>`).join('')}</span>`;

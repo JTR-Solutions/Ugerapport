@@ -138,6 +138,7 @@ td{padding:5px 4px;border-top:1px solid var(--line)}
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:12px}
 .scroll{overflow-x:auto}
 .ytd table td,.ytd table th{padding:8px 8px}
+.ytdt td.on{font-weight:700;box-shadow:inset 0 0 0 2px light-dark(rgba(23,32,43,.35),rgba(233,237,242,.4))}
 .shifts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
 @media(max-width:700px){.shifts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .shift{border:1px solid var(--line);border-radius:10px;padding:12px}
@@ -158,8 +159,10 @@ td{padding:5px 4px;border-top:1px solid var(--line)}
 </style>
 <section class="card ytd" aria-labelledby="h-ytd">
   <div class="head"><h2 id="h-ytd">År til dato <span id="ytd-yr"></span></h2><span class="muted" id="ytd-n"></span></div>
-  <div class="scroll"><table>
-    <thead><tr><th>Hold</th><th>Uger</th><th>Tjek</th><th>0-fejl</th><th>Fejl</th><th>Måske</th><th>Tjek pr. fejl</th><th>Tjek pr. fejl m. måske</th><th>Sejre</th><th>Sejre m. måske</th></tr></thead>
+  <p class="muted" style="margin:-4px 0 6px;font-size:14px">Klik på en overskrift for at sortere – klik igen for at vende rækkefølgen. Grøn er bedst, rød er dårligst.</p>
+  <label class="sortpick">Sortér efter <select id="ytd-sel"></select></label>
+  <div class="scroll"><table class="ytdt">
+    <thead><tr id="ytd-head"></tr></thead>
     <tbody id="ytd"></tbody>
   </table></div>
   <div class="shifts" id="shifts"></div>
@@ -338,7 +341,28 @@ function renderWinner(){
 
 function weekWinners(w, m){ const r = ranking(w.teams, m); return r.length ? r.filter(x=>same(x,r[0])).map(x=>x.t.id) : []; }
 
+const YCOLS = [
+  {k:'hold', l:'Hold', fixed:true, left:true},
+  {k:'uger', l:'Uger', fixed:true},
+  {k:'tjek', l:'Tjek', best:'desc', top:'Flest tjek', low:'Færrest tjek', val:x=>x.a.tjek},
+  {k:'ok', l:'0-fejl', best:'desc', top:'Flest 0-fejl', low:'Færrest 0-fejl', val:x=>x.a.ok},
+  {k:'fejl', l:'Fejl', best:'asc', top:'Færrest fejl', low:'Flest fejl', val:x=>x.a.fejl},
+  {k:'maaske', l:'Måske', best:'asc', top:'Færrest måske fejl', low:'Flest måske fejl', val:x=>x.a.maaske},
+  {k:'sc', l:'Tjek pr. fejl', best:'desc', top:'Flest tjek pr. fejl', low:'Færrest tjek pr. fejl', val:x=>x.a.tjek/eff(x.a.fejl)},
+  {k:'scm', l:'Tjek pr. fejl m. måske', best:'desc', top:'Flest tjek pr. fejl m. måske', low:'Færrest tjek pr. fejl m. måske', val:x=>x.a.tjek/eff(x.a.fejl+x.a.maaske)},
+  {k:'wu', l:'Sejre', best:'desc', top:'Flest sejre', low:'Færrest sejre', val:x=>x.a.wu},
+  {k:'wm', l:'Sejre m. måske', best:'desc', top:'Flest sejre m. måske', low:'Færrest sejre m. måske', val:x=>x.a.wm}
+];
+let ySort = {k:'sc', dir:'desc'};
+$('#ytd-head').addEventListener('click', e => { const b = e.target.closest('[data-yk]'); if (!b) return; const k = b.dataset.yk, c = YCOLS.find(c=>c.k===k); ySort = ySort.k===k ? {k, dir: ySort.dir==='asc'?'desc':'asc'} : {k, dir:c.best}; renderYTD(); });
+$('#ytd-sel').innerHTML = YCOLS.filter(c=>c.top).flatMap(c=>[`<option value="${c.k}|${c.best}">${c.top}</option>`,`<option value="${c.k}|${c.best==='asc'?'desc':'asc'}">${c.low}</option>`]).join('');
+$('#ytd-sel').addEventListener('change', e => { const [k,dir] = e.target.value.split('|'); ySort = {k,dir}; renderYTD(); });
+function renderYHead(){
+  $('#ytd-head').innerHTML = YCOLS.map(c => c.fixed ? `<th${c.left?' style="text-align:left"':''}>${c.l}</th>` : `<th${ySort.k===c.k?` aria-sort="${ySort.dir==='asc'?'ascending':'descending'}"`:''}><button type="button" class="sortb" data-yk="${c.k}">${c.l}<span class="ar">${ySort.k===c.k?(ySort.dir==='asc'?'▲':'▼'):'▼'}</span></button></th>`).join('');
+  const ys = $('#ytd-sel'); if (ys.querySelector(`option[value="${ySort.k}|${ySort.dir}"]`)) ys.value = `${ySort.k}|${ySort.dir}`;
+}
 function renderYTD(){
+  renderYHead();
   const y = +$('#year').value;
   const weeks = Object.entries(data.weeks).filter(([k])=>+k.split('-')[0]===y);
   $('#ytd-yr').textContent = y;
@@ -354,10 +378,17 @@ function renderYTD(){
   }
   renderPodWing(y, weeks.length, agg); renderTotal(y, weeks.length, agg);
   if (!weeks.length){ $('#ytd').innerHTML = `<tr><td colspan="10" class="empty">Ingen uger indtastet for ${y} endnu.</td></tr>`; $('#shifts').innerHTML=''; renderPodWing(y, 0, agg); renderTotal(y, 0, agg); return; }
-  const sc = (t,d) => t ? t/eff(d) : -1;
   const stars = n => n ? `<b>${n}</b>` : '<span class="muted">0</span>';
-  const rows = TEAMS.map(t=>({t,a:agg[t.id],s:sc(agg[t.id].tjek,agg[t.id].fejl)})).sort((x,z)=>(x.s===z.s?0:z.s-x.s) || x.a.fejl-z.a.fejl || z.a.wu-x.a.wu);
-  $('#ytd').innerHTML = rows.map(({t,a})=>`<tr><td>${chip(t)}</td><td class="num">${a.uger}</td><td class="num">${a.tjek.toLocaleString('da-DK')}</td><td class="num">${a.ok.toLocaleString('da-DK')}</td><td class="num">${a.fejl.toLocaleString('da-DK')}</td><td class="num">${a.maaske.toLocaleString('da-DK')}</td><td class="num"><b>${a.tjek?rnum(a.tjek,a.fejl):'–'}</b></td><td class="num">${a.tjek?rnum(a.tjek,a.fejl+a.maaske):'–'}</td><td class="num wins" title="${a.wu} sejre">${stars(a.wu)}</td><td class="num wins" title="${a.wm} sejre">${stars(a.wm)}</td></tr>`).join('');
+  const col = YCOLS.find(c=>c.k===ySort.k), sgn = ySort.dir==='asc' ? 1 : -1;
+  const rows = TEAMS.map(t=>({t,a:agg[t.id]})), act = rows.filter(x=>x.a.tjek), idle = rows.filter(x=>!x.a.tjek);
+  const tie = {sc:x=>x.a.fejl, scm:x=>x.a.fejl+x.a.maaske}[col.k];
+  const cmp = (p,q) => { const x = col.val(p), z = col.val(q); if (x!==z) return (x<z?-1:1)*sgn; return tie ? (tie(p)-tie(q))*(ySort.dir===col.best?1:-1) : 0; };
+  act.sort((p,q) => cmp(p,q) || q.a.tjek-p.a.tjek);
+  const hc = (c,x) => { if (c.fixed || !x.a.tjek) return ''; const u = [...new Set(act.map(c.val))].sort((p,q)=>p-q); if (u.length<2) return '';
+    const t = u.indexOf(c.val(x))/(u.length-1), h = Math.round((c.best==='desc'?t:1-t)*120); return ` style="background:light-dark(hsl(${h} 65% 84%),hsl(${h} 45% 24%))"`; };
+  const fmtc = {hold:x=>chip(x.t), uger:x=>x.a.uger, tjek:x=>x.a.tjek.toLocaleString('da-DK'), ok:x=>x.a.ok.toLocaleString('da-DK'), fejl:x=>x.a.fejl.toLocaleString('da-DK'), maaske:x=>x.a.maaske.toLocaleString('da-DK'),
+    sc:x=>x.a.tjek?`<b>${rnum(x.a.tjek,x.a.fejl)}</b>`:'–', scm:x=>x.a.tjek?rnum(x.a.tjek,x.a.fejl+x.a.maaske):'–', wu:x=>stars(x.a.wu), wm:x=>stars(x.a.wm)};
+  $('#ytd').innerHTML = act.concat(idle).map(x=>`<tr>${YCOLS.map(c=>`<td class="${c.left?'':'num'}${c.k==='wu'||c.k==='wm'?' wins':''}${ySort.k===c.k?' on':''}"${hc(c,x)}>${fmtc[c.k](x)}</td>`).join('')}</tr>`).join('');
   $('#shifts').innerHTML = ['U1','U2','P1','P2'].map(s=>{
     const ts = TEAMS.filter(t=>t.shift===s), sum = k => ts.reduce((n,t)=>n+agg[t.id][k],0), tj = sum('tjek'), fe = sum('fejl'), ms = sum('maaske'), wins = sum('wu');
     return `<div class="shift" style="border-top:6px solid ${ts[1].c}"><b>Skift ${s}</b><div class="big">${tj?rnum(tj,fe):'–'}</div><div class="muted" style="font-size:14px">tjek pr. fejl · m. måske ${tj?rnum(tj,fe+ms):'–'}<br>${tj.toLocaleString('da-DK')} tjek · ${wins} ${wins===1?'sejr':'sejre'}</div></div>`;
@@ -405,8 +436,8 @@ function renderTotal(y, n, agg){
   const good = tSort.dir===col.best;
   $('#tcard').innerHTML = best.length && col.top ? `<div class="tcard" style="background:${good?'light-dark(hsl(120 55% 86%),hsl(120 35% 20%))':'light-dark(hsl(0 65% 89%),hsl(0 40% 22%))'};border-left-color:${good?'hsl(120 50% 38%)':'hsl(0 65% 48%)'}"><div><div style="font-size:14px;font-weight:600;opacity:.8">${head} · ${y}</div><div class="nm">${best.map(x=>dots(x.ts)+'Skift '+x.s).join(' & ')}</div></div><div class="sub">${shown[col.k](best[0])}${col.k==='sc'||col.k==='scm' ? (isFinite(col.val(best[0]))?' tjek pr. fejl':'') : col.k==='tjek'?' tjek':col.k==='fejl'?' fejl':col.k==='maaske'?' måske fejl':''}</div></div>` : '';
   const on = k => tSort.k===k ? ' on' : '';
-  const hc = (k,x) => { const c = TCOLS.find(c=>c.k===k); if (!x.v.tjek) return ''; const vs = active.map(c.val), mn = Math.min(...vs), mx = Math.max(...vs); if (mn===mx) return '';
-    const t = (c.val(x)-mn)/(mx-mn), g = c.best==='desc' ? t : 1-t, h = Math.round(g*120); return ` style="background:light-dark(hsl(${h} 65% 84%),hsl(${h} 45% 24%))"`; };
+  const hc = (k,x) => { const c = TCOLS.find(c=>c.k===k); if (!x.v.tjek) return ''; const u = [...new Set(active.map(c.val))].sort((p,q)=>p-q); if (u.length<2) return '';
+    const t = u.indexOf(c.val(x))/(u.length-1), g = c.best==='desc' ? t : 1-t, h = Math.round(g*120); return ` style="background:light-dark(hsl(${h} 65% 84%),hsl(${h} 45% 24%))"`; };
   const st = n => n ? `<b>${n}</b>` : '<span class="muted">0</span>';
   $('#tot').innerHTML = active.concat(idle).map((x,i)=>`<tr><td class="num muted">${x.v.tjek?pl[i]:'–'}</td><td class="${on('skift').trim()}">${dots(x.ts)}<span class="sname">Skift ${x.s}</span></td><td class="num${on('tjek')}"${hc('tjek',x)}>${x.v.tjek.toLocaleString('da-DK')}</td><td class="num${on('fejl')}"${hc('fejl',x)}>${x.v.fejl.toLocaleString('da-DK')}</td><td class="num${on('maaske')}"${hc('maaske',x)}>${x.v.maaske.toLocaleString('da-DK')}</td><td class="num${on('sc')}"${hc('sc',x)}><b>${x.v.tjek?rnum(x.v.tjek,x.v.fejl):'–'}</b></td><td class="num${on('scm')}"${hc('scm',x)}>${x.v.tjek?rnum(x.v.tjek,x.v.fejl+x.v.maaske):'–'}</td><td class="num${on('ving')}"${hc('ving',x)}>${wfmt(x.v.tjek/WING)}</td><td class="num wins${on('wu')}"${hc('wu',x)}>${st(x.v.wu)}</td><td class="num wins${on('wm')}"${hc('wm',x)}>${st(x.v.wm)}</td></tr>`).join('');
 }
